@@ -28,6 +28,22 @@ const plans=[["################","#S....#........#","#..B..#..B..1..#","#.....#.
 const c=document.querySelector('canvas'), g=c.getContext('2d'), hud=document.querySelector('#hud'), msg=document.querySelector('#msg'), menu=document.querySelector('#menu');
 const avatarLook={shirt:'#4778c9',person:'normal',wall:'family'};
 try{Object.assign(avatarLook,JSON.parse(localStorage.getItem('qonsunun-look')||'{}'));}catch{}
+let audioContext=null,chaseSoundTimer=0;
+function ensureAudio(){
+ if(!audioContext){const AudioContext=window.AudioContext||window.webkitAudioContext;if(!AudioContext)return;audioContext=new AudioContext();}
+ if(audioContext.state==='suspended')audioContext.resume();
+}
+function chasePulse(){
+ if(!audioContext||audioContext.state!=='running')return;
+ const now=audioContext.currentTime,osc=audioContext.createOscillator(),gain=audioContext.createGain();
+ osc.type='sawtooth';osc.frequency.setValueAtTime(175,now);osc.frequency.exponentialRampToValueAtTime(92,now+.18);
+ gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.055,now+.018);gain.gain.exponentialRampToValueAtTime(.0001,now+.22);
+ osc.connect(gain).connect(audioContext.destination);osc.start(now);osc.stop(now+.23);
+}
+function setChaseSound(chasing){
+ if(!chasing){if(chaseSoundTimer){clearInterval(chaseSoundTimer);chaseSoundTimer=0;}return;}
+ ensureAudio();if(!chaseSoundTimer){chasePulse();chaseSoundTimer=setInterval(chasePulse,420);}
+}
 const customize=document.createElement('div');customize.className='customize';customize.innerHTML='<strong>Görünüşünü seç</strong><label>Paltar rəngi<select id="shirt-color"><option value="#4778c9">Mavi</option><option value="#d95d72">Qırmızı</option><option value="#3fb58a">Yaşıl</option><option value="#e5a63b">Sarı</option><option value="#a779e8">Bənövşəyi</option></select></label><label>İnsan görünüşü<select id="person-style"><option value="normal">Normal</option><option value="sport">İdmançı</option><option value="formal">Klassik</option><option value="dark">Tünd saçlı</option></select></label><label>Divar şəkli<select id="wall-style"><option value="family">Ev və günəş</option><option value="space">Kosmos</option><option value="city">Şəhər</option></select></label>';
 menu.querySelector('section>button').before(customize);
 const shirtColor=document.querySelector('#shirt-color'),personStyle=document.querySelector('#person-style'),wallStyle=document.querySelector('#wall-style');
@@ -104,10 +120,12 @@ function update(dt,now){
  if(role==="guest"&&connected()){
   hud.textContent=(home(x,y)?"Bizim ev · Təhlükəsiz yer":rooms[level])+" | Əşyalar "+found.size+"/2";
   if(!home(x,y)&&dist(x-gx,y-gy)<.48){const row=map.findIndex(r=>r.includes("S"));x=map[row].indexOf("S")+.5;y=row+.5;say("Qonşu səni tutdu. Girişə qayıtdın.");}
+  setChaseSound(!home(x,y)&&dist(x-gx,y-gy)<4.3);
   if(now>noticeUntil)msg.textContent="";return;
  }
  const safe=home(x,y),hidden=safe||(crouch&&tile(x|0,y|0)==='H');
  const chase=!hidden&&dist(x-gx,y-gy)<(crouch?2.2:held.has('shift')?6:4.3)&&sight();
+ setChaseSound(chase);
  const route=[[3.5,5.5],[10.5,5.5],[6.5,6.5]];
  if(!goal){
   const target=chase?[x,y]:route[patrol];
@@ -182,10 +200,10 @@ function draw(){
  }
 }
 function pause(title,button){
- active=false;held.clear();touches.clear();look=null;menu.hidden=false;
+ active=false;setChaseSound(false);held.clear();touches.clear();look=null;menu.hidden=false;
  menu.querySelector('h1').textContent=title;menu.querySelector('button').textContent=button;
 }
-menu.querySelector('button').onclick=()=>{if(won){level=0;won=false;reset();}active=true;menu.hidden=true;};
+menu.querySelector('button').onclick=()=>{ensureAudio();if(won){level=0;won=false;reset();}active=true;menu.hidden=true;};
 document.querySelectorAll('[data-move]').forEach(button=>{
  button.onpointerdown=e=>{e.preventDefault();button.setPointerCapture(e.pointerId);touches.set(e.pointerId,button.dataset.move);held.add(button.dataset.move);};
  const release=e=>{const key=touches.get(e.pointerId);touches.delete(e.pointerId);if(key&&![...touches.values()].includes(key))held.delete(key);};
